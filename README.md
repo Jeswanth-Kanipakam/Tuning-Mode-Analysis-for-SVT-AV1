@@ -371,3 +371,28 @@ recommended) and returns NaN if the quality ranges do not overlap.
 | `frame_mismatch` rows | Encoded video has a different frame count than the source (WP1 `-n` limit, dropped frames). Check the encode. |
 | Windows paths in filter errors | Prefer paths without drive letters or run from the repository root; colons in filter options need escaping. |
 
+"""WP2b - Independent quality metrics for the SVT-AV1 tune study.
+
+Why this exists: the encoder tunes optimise PSNR, SSIM, MS-SSIM and VMAF (the metrics of wp2.py), so judging a tune
+only with its own target is circular. This program scores the WP1 encodes with metrics that NO tune optimises:
+
+  xpsnr  perceptually weighted PSNR (ffmpeg)                          higher = better
+  lpips  deep-feature perceptual distance (PyTorch)                   lower  = better
+  dists  deep image structure and texture similarity (PyTorch)        lower  = better
+  cvvdp  ColorVideoVDP: video, colour and display aware (JOD scale)   higher = better (10 = no visible difference)
+
+It is a separate program on purpose: it needs PyTorch (and ideally a GPU), which wp2.py does not. It is
+self-contained, reads WP1's results, writes its own results, and (if present) puts WP2's scores next to its own.
+
+Usage:
+  python scripts/wp2_independent.py preflight
+  python scripts/wp2_independent.py evaluate --ref a.y4m --dist b.ivf [--metrics xpsnr,lpips,dists,cvvdp]
+  python scripts/wp2_independent.py selftest [--input video.y4m]
+  python scripts/wp2_independent.py plan     --profile meeting
+  python scripts/wp2_independent.py run      --profile meeting [--metrics ...] [--dry-run] [--limit N] [--rescore]
+  python scripts/wp2_independent.py validate  --profile meeting
+  python scripts/wp2_independent.py summarize --profile meeting
+  python scripts/wp2_independent.py report    --profile meeting
+  python scripts/wp2_independent.py plot      --profile meeting [--per-video]
+"""
+
