@@ -371,28 +371,197 @@ recommended) and returns NaN if the quality ranges do not overlap.
 | `frame_mismatch` rows | Encoded video has a different frame count than the source (WP1 `-n` limit, dropped frames). Check the encode. |
 | Windows paths in filter errors | Prefer paths without drive letters or run from the repository root; colons in filter options need escaping. |
 
-"""WP2b - Independent quality metrics for the SVT-AV1 tune study.
+# WP2b – Independent Quality Metrics for SVT-AV1
 
-Why this exists: the encoder tunes optimise PSNR, SSIM, MS-SSIM and VMAF (the metrics of wp2.py), so judging a tune
-only with its own target is circular. This program scores the WP1 encodes with metrics that NO tune optimises:
+## Overview
 
-  xpsnr  perceptually weighted PSNR (ffmpeg)                          higher = better
-  lpips  deep-feature perceptual distance (PyTorch)                   lower  = better
-  dists  deep image structure and texture similarity (PyTorch)        lower  = better
-  cvvdp  ColorVideoVDP: video, colour and display aware (JOD scale)   higher = better (10 = no visible difference)
+WP2b evaluates the perceptual quality of SVT-AV1 encoded videos using independent quality metrics that are not directly optimised by the encoder's tuning modes.
 
-It is a separate program on purpose: it needs PyTorch (and ideally a GPU), which wp2.py does not. It is
-self-contained, reads WP1's results, writes its own results, and (if present) puts WP2's scores next to its own.
+The motivation is to avoid circular evaluation. Since SVT-AV1 tuning modes optimise metrics such as PSNR, SSIM, MS-SSIM and VMAF, evaluating their performance exclusively with these metrics may introduce bias towards the corresponding tuning objectives.
 
-Usage:
-  python scripts/wp2_independent.py preflight
-  python scripts/wp2_independent.py evaluate --ref a.y4m --dist b.ivf [--metrics xpsnr,lpips,dists,cvvdp]
-  python scripts/wp2_independent.py selftest [--input video.y4m]
-  python scripts/wp2_independent.py plan     --profile meeting
-  python scripts/wp2_independent.py run      --profile meeting [--metrics ...] [--dry-run] [--limit N] [--rescore]
-  python scripts/wp2_independent.py validate  --profile meeting
-  python scripts/wp2_independent.py summarize --profile meeting
-  python scripts/wp2_independent.py report    --profile meeting
-  python scripts/wp2_independent.py plot      --profile meeting [--per-video]
-"""
+WP2b addresses this by using four independent metrics:
+
+| Metric | Description | Evaluation Direction |
+|---|---|---|
+| **XPSNR** | Perceptually weighted Peak Signal-to-Noise Ratio (FFmpeg) | Higher is better |
+| **LPIPS** | Deep-feature-based perceptual distance (PyTorch) | Lower is better |
+| **DISTS** | Deep Image Structure and Texture Similarity (PyTorch) | Lower is better |
+| **ColorVideoVDP (CVVDP)** | Video, colour and display-aware perceptual quality metric | Higher is better |
+
+ColorVideoVDP uses the Just-Objectionable-Difference (JOD) scale, where a score of 10 represents no visible difference.
+
+## Purpose
+
+The primary objectives of WP2b are:
+
+- Independently evaluate the perceptual quality of WP1 encoded videos.
+- Compare SVT-AV1 tuning modes without relying exclusively on their optimisation targets.
+- Investigate perceptual differences using deep-learning-based metrics.
+- Evaluate video quality with colour- and display-aware assessment.
+- Compare independent quality scores with the existing WP2 results.
+- Support a more comprehensive analysis of encoding quality across tuning modes.
+
+## Requirements
+
+WP2b is implemented as a separate Python program because some metrics require PyTorch and additional dependencies.
+
+**Requirements:**
+- Python
+- FFmpeg with XPSNR support
+- PyTorch
+- LPIPS
+- DISTS
+- ColorVideoVDP and its dependencies
+
+A GPU is recommended for faster evaluation of deep-learning-based metrics. CPU execution may also be possible, depending on the metric implementation and available resources.
+
+## Usage
+
+Run the following commands from the project root directory.
+
+### 1. Preflight Check
+
+Check whether the required dependencies and evaluation tools are available.
+
+```bash
+python scripts/wp2_independent.py preflight
+```
+
+### 2. Evaluate a Single Video
+
+Evaluate an encoded video against its reference:
+
+```bash
+python scripts/wp2_independent.py evaluate \
+    --ref a.y4m \
+    --dist b.ivf
+```
+
+Select specific metrics:
+
+```bash
+python scripts/wp2_independent.py evaluate \
+    --ref a.y4m \
+    --dist b.ivf \
+    --metrics xpsnr,lpips,dists,cvvdp
+```
+
+### 3. Run Self-Test
+
+Test the evaluation pipeline:
+
+```bash
+python scripts/wp2_independent.py selftest
+```
+
+Optionally provide a test video:
+
+```bash
+python scripts/wp2_independent.py selftest --input video.y4m
+```
+
+### 4. Generate an Evaluation Plan
+
+Generate an evaluation plan using a predefined profile:
+
+```bash
+python scripts/wp2_independent.py plan --profile meeting
+```
+
+### 5. Run Batch Evaluation
+
+Run the independent quality evaluation:
+
+```bash
+python scripts/wp2_independent.py run --profile meeting
+```
+
+Select specific metrics:
+
+```bash
+python scripts/wp2_independent.py run \
+    --profile meeting \
+    --metrics xpsnr,lpips,dists,cvvdp
+```
+
+Additional options:
+
+```bash
+# Preview commands without executing them
+python scripts/wp2_independent.py run --profile meeting --dry-run
+
+# Limit the number of evaluations
+python scripts/wp2_independent.py run --profile meeting --limit N
+
+# Recalculate existing scores
+python scripts/wp2_independent.py run --profile meeting --rescore
+```
+
+### 6. Validate Results
+
+Validate the generated evaluation results:
+
+```bash
+python scripts/wp2_independent.py validate --profile meeting
+```
+
+### 7. Summarize Results
+
+Generate a summary of the independent quality metrics:
+
+```bash
+python scripts/wp2_independent.py summarize --profile meeting
+```
+
+### 8. Generate Reports
+
+Generate an evaluation report:
+
+```bash
+python scripts/wp2_independent.py report --profile meeting
+```
+
+### 9. Generate Plots
+
+Generate visualisations of the evaluation results:
+
+```bash
+python scripts/wp2_independent.py plot --profile meeting
+```
+
+For per-video visualisations:
+
+```bash
+python scripts/wp2_independent.py plot --profile meeting --per-video
+```
+
+## Integration with WP1 and WP2
+
+WP2b is designed to work alongside the existing SVT-AV1 research pipeline.
+
+- **WP1:** Provides the encoded videos and associated evaluation metadata.
+- **WP2:** Evaluates encoding quality using the existing metrics (PSNR, SSIM, MS-SSIM and VMAF).
+- **WP2b:** Independently evaluates the same encoded videos using XPSNR, LPIPS, DISTS and ColorVideoVDP.
+
+Where available, WP2b places the existing WP2 scores alongside its independent results, enabling direct comparison.
+
+## Expected Outcome
+
+The evaluation is intended to provide a broader understanding of how SVT-AV1 tuning modes affect perceptual video quality.
+
+In particular, the results will help investigate:
+
+- Whether tuning modes perform differently when evaluated using independent metrics.
+- Whether improvements in conventional quality metrics correspond to improvements in deep perceptual metrics.
+- How encoding quality varies across different video content.
+- Whether perceptual quality differences are consistent across resolutions and encoding configurations.
+
+The independent metrics will complement the existing WP2 evaluation and support a more comprehensive assessment of SVT-AV1 tuning behaviour.
+
+---
+
+**Project:** SVT-AV1 Tuning Mode Analysis  
+**Work Package:** WP2b – Independent Quality Metrics  
+**Evaluation Metrics:** XPSNR, LPIPS, DISTS, ColorVideoVDP
+
 
